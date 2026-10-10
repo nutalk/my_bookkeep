@@ -923,8 +923,7 @@ function PredictionTab() {
           <p className="text-xs text-neutral-500 leading-relaxed">
             还款假设：每月现金收入先支付各负债的计划还款，
             <span className="text-amber-400">结余全部提前偿还年利率最高的负债</span>
-            （雪崩法），所以月支出已包含提前还款、月净现金流约等于
-            0，负债下降速度会比只还最低还款快。净值月增 ≈ 月净现金流 + 本金归还，当前约{" "}
+            （雪崩法）。提前还款是「现金 → 减少负债」的资产转换，不计入支出，所以月净现金流仍反映真实的收支健康度，而负债下降速度会比只还最低还款快。净值月增 ≈ 月净现金流 + 计划还本，当前约{" "}
             <span className="text-blue-400 font-medium">
               {formatMoney(
                 (prediction.summary.endNetWorth -
@@ -933,7 +932,7 @@ function PredictionTab() {
               )}
               /月
             </span>
-            。还本只是「现金 → 还债」，不影响净值，所以净值增速会高于现金流；工资/租金算现金流，不再直接计入资产市值。
+            。还本（含提前还款）只是「现金 → 还债」，不影响净值，所以净值增速会高于现金流；工资/租金算现金流，不再直接计入资产市值。
           </p>
 
           <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5">
@@ -1012,6 +1011,9 @@ function PredictionTab() {
                 <div className="bg-neutral-800 rounded-lg p-3 flex items-center justify-between">
                   <span className="text-sm text-neutral-400">
                     提前还款{selected.sweepTarget ? `（${selected.sweepTarget}）` : ""}
+                    <span className="ml-1.5 text-[10px] text-neutral-500">
+                      不计支出
+                    </span>
                   </span>
                   <span className="text-sm font-bold text-amber-400">
                     {formatMoney(selected.extraRepayment)}

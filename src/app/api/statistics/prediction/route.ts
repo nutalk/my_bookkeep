@@ -13,7 +13,7 @@ interface PredictionMonth {
   cashBalance: number;
   /** 净负债 = 负债 − 现金余额 */
   netDebt: number;
-  /** 本月用于提前偿还最高利率负债的金额 */
+  /** 本月用于提前偿还最高利率负债的金额（不计入支出） */
   extraRepayment: number;
   /** 提前还款的对象（年利率最高的负债名），没有则为 null */
   sweepTarget: string | null;
@@ -170,7 +170,9 @@ export async function GET(request: Request) {
       );
 
       // 现金雪崩：本月可用现金（上月结余 + 本月现金收入）扣掉计划还款后，
-      // 结余全部用于提前偿还年利率最高的负债，所以当月支出 = 计划还款 + 提前还款。
+      // 结余全部用于提前偿还年利率最高的负债。
+      // 注意：这笔提前还款是「现金 → 减少负债」的资产转换，不算支出，
+      // 因此下面的当月支出只统计各负债的计划还款，现金流才是真实的收支健康度。
       const afterScheduled = cashBalance + cashIncome - scheduledPayment;
       let sweepIndex = -1;
       let sweepAmount = 0;
@@ -204,7 +206,7 @@ export async function GET(request: Request) {
         (sum, a) => sum + a.income,
         0
       );
-      const liabilityPayment = scheduledPayment + sweepAmount;
+      const liabilityPayment = scheduledPayment;
 
       predictions.push({
         month: monthStr,

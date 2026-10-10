@@ -27,6 +27,8 @@ interface PredictionMonth {
   netWorth: number;
   cashBalance: number;
   netDebt: number;
+  extraRepayment: number;
+  sweepTarget: string | null;
   cashFlow: number;
   assetIncome: number;
   liabilityPayment: number;
@@ -919,7 +921,10 @@ function PredictionTab() {
           </div>
 
           <p className="text-xs text-neutral-500 leading-relaxed">
-            净值月增 ≈ 月净现金流 + 本金归还，当前约{" "}
+            还款假设：每月现金收入先支付各负债的计划还款，
+            <span className="text-amber-400">结余全部提前偿还年利率最高的负债</span>
+            （雪崩法），所以月支出已包含提前还款、月净现金流约等于
+            0，负债下降速度会比只还最低还款快。净值月增 ≈ 月净现金流 + 本金归还，当前约{" "}
             <span className="text-blue-400 font-medium">
               {formatMoney(
                 (prediction.summary.endNetWorth -
@@ -997,11 +1002,21 @@ function PredictionTab() {
                   </table>
                 </div>
               </div>
-              <div className="bg-neutral-800 rounded-lg p-3 flex items-center justify-between">
-                <span className="text-sm text-neutral-400">月净现金流</span>
-                <span className={`text-sm font-bold ${selected.cashFlow >= 0 ? "text-green-400" : "text-red-400"}`}>
-                  {selected.cashFlow >= 0 ? "+" : ""}{formatMoney(selected.cashFlow)}
-                </span>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-neutral-800 rounded-lg p-3 flex items-center justify-between">
+                  <span className="text-sm text-neutral-400">月净现金流</span>
+                  <span className={`text-sm font-bold ${selected.cashFlow >= 0 ? "text-green-400" : "text-red-400"}`}>
+                    {selected.cashFlow >= 0 ? "+" : ""}{formatMoney(selected.cashFlow)}
+                  </span>
+                </div>
+                <div className="bg-neutral-800 rounded-lg p-3 flex items-center justify-between">
+                  <span className="text-sm text-neutral-400">
+                    提前还款{selected.sweepTarget ? `（${selected.sweepTarget}）` : ""}
+                  </span>
+                  <span className="text-sm font-bold text-amber-400">
+                    {formatMoney(selected.extraRepayment)}
+                  </span>
+                </div>
               </div>
             </div>
           )}

@@ -9,9 +9,9 @@
   <!-- Prediction Tab -->
   <block wx:if="{{activeTab === 'prediction'}}">
     <view class="form-group">
-      <view class="form-label">预测月数</view>
-      <picker mode="selector" range="{{['6 个月', '12 个月', '24 个月', '36 个月']}}" bindchange="onMonthsChange">
-        <view class="form-picker">{{predictionMonths}} 个月</view>
+      <view class="form-label">预测范围</view>
+      <picker mode="selector" value="{{predictionRangeIndex}}" range="{{['1 年', '2 年', '5 年', '10 年']}}" bindchange="onMonthsChange">
+        <view class="form-picker">{{predictionLabel}}</view>
       </picker>
     </view>
 
@@ -24,7 +24,7 @@
           <view class="card-value text-blue">{{formatMoney(prediction.summary.startNetWorth)}}</view>
         </view>
         <view class="card">
-          <view class="card-title">{{predictionMonths}}月后预测</view>
+          <view class="card-title">{{predictionLabel}}后预测</view>
           <view class="card-value text-green">{{formatMoney(prediction.summary.endNetWorth)}}</view>
         </view>
       </view>

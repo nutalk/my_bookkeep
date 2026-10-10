@@ -6,6 +6,8 @@ Page({
     prediction: null,
     snapshots: [],
     predictionMonths: 12,
+    predictionRangeIndex: 0,
+    predictionLabel: "1 年",
     loading: true,
   },
 
@@ -32,8 +34,15 @@ Page({
   },
 
   onMonthsChange(e) {
-    const months = [6, 12, 24, 36][e.detail.value];
-    this.setData({ predictionMonths: months, loading: true });
+    const index = Number(e.detail.value);
+    const months = [12, 24, 60, 120][index] || 12;
+    const label = ["1 年", "2 年", "5 年", "10 年"][index] || "1 年";
+    this.setData({
+      predictionMonths: months,
+      predictionRangeIndex: index,
+      predictionLabel: label,
+      loading: true,
+    });
     this.fetchPrediction();
   },
 

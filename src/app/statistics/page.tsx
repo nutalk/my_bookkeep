@@ -713,9 +713,10 @@ function HistoryTab() {
             }}
             className="bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-1.5 text-white text-sm"
           >
-            <option value={12}>过去 12 个月</option>
-            <option value={24}>过去 24 个月</option>
-            <option value={36}>过去 36 个月</option>
+            <option value={12}>1 年</option>
+            <option value={24}>2 年</option>
+            <option value={60}>5 年</option>
+            <option value={120}>10 年</option>
           </select>
         </div>
       </div>
@@ -928,10 +929,10 @@ function PredictionTab() {
             onChange={(e) => { setPredictionMonths(Number(e.target.value)); setLoading(true); }}
             className="bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-1.5 text-white text-sm"
           >
-            <option value={6}>6 个月</option>
-            <option value={12}>12 个月</option>
-            <option value={24}>24 个月</option>
-            <option value={36}>36 个月</option>
+            <option value={12}>1 年</option>
+            <option value={24}>2 年</option>
+            <option value={60}>5 年</option>
+            <option value={120}>10 年</option>
           </select>
         </div>
       </div>

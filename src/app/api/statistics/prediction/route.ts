@@ -9,6 +9,10 @@ interface PredictionMonth {
   totalAssets: number;
   totalLiabilities: number;
   netWorth: number;
+  /** 累计现金结余 */
+  cashBalance: number;
+  /** 净负债 = 负债 − 现金余额 */
+  netDebt: number;
   cashFlow: number;
   assetIncome: number;
   liabilityPayment: number;
@@ -173,6 +177,8 @@ export async function GET(request: Request) {
         totalAssets,
         totalLiabilities,
         netWorth: totalAssets - totalLiabilities,
+        cashBalance: cashSurplus,
+        netDebt: totalLiabilities - cashSurplus,
         cashFlow: assetIncome - liabilityPayment,
         assetIncome,
         liabilityPayment,

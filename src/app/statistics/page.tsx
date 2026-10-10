@@ -25,6 +25,8 @@ interface PredictionMonth {
   totalAssets: number;
   totalLiabilities: number;
   netWorth: number;
+  cashBalance: number;
+  netDebt: number;
   cashFlow: number;
   assetIncome: number;
   liabilityPayment: number;
@@ -835,7 +837,18 @@ function PredictionTab() {
     if (!prediction) return [];
     return prediction.months.map((m) => {
       const [y, mo] = m.month.split("-");
-      return { label: `${y.slice(2)}/${mo}`, values: [m.totalAssets, m.totalLiabilities, m.netWorth] };
+      return { label: `${y.slice(2)}/${mo}`, values: [m.totalAssets, m.netWorth] };
+    });
+  }, [prediction]);
+
+  const debtLineData = useMemo(() => {
+    if (!prediction) return [];
+    return prediction.months.map((m) => {
+      const [y, mo] = m.month.split("-");
+      return {
+        label: `${y.slice(2)}/${mo}`,
+        values: [m.totalLiabilities, m.cashBalance, m.netDebt],
+      };
     });
   }, [prediction]);
 
@@ -919,13 +932,27 @@ function PredictionTab() {
           </p>
 
           <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5">
-            <h4 className="text-sm font-medium text-white mb-3">资产 / 负债 / 净值趋势</h4>
+            <h4 className="text-sm font-medium text-white mb-3">资产 / 净值趋势</h4>
             <LineChart
               data={lineData}
               series={[
                 { color: "#4ade80", name: "资产" },
-                { color: "#f87171", name: "负债" },
                 { color: "#60a5fa", name: "净值" },
+              ]}
+              onPointClick={(i) => setSelectedMonth(selectedMonth === i ? null : i)}
+              selectedIndex={selectedMonth}
+            />
+          </div>
+
+          <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5">
+            <h4 className="text-sm font-medium text-white mb-1">负债 / 现金余额 / 净负债趋势</h4>
+            <p className="text-xs text-neutral-500 mb-3">净负债 = 负债 − 现金余额</p>
+            <LineChart
+              data={debtLineData}
+              series={[
+                { color: "#f87171", name: "负债" },
+                { color: "#4ade80", name: "现金余额" },
+                { color: "#fbbf24", name: "净负债" },
               ]}
               onPointClick={(i) => setSelectedMonth(selectedMonth === i ? null : i)}
               selectedIndex={selectedMonth}

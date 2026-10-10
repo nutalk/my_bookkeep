@@ -82,9 +82,11 @@ export async function GET(request: Request) {
       return {
         id: l.id,
         name: l.name,
-        remainingPrincipal: l.remainingPrincipal,
+        // 负数流水/手工调整可能让剩余本金或利率变成负值，
+        // 预测里一律按非负处理，否则「剩余本金 + 利息」为负会把当月支出算成负数
+        remainingPrincipal: Math.max(0, l.remainingPrincipal),
         totalPrincipal: l.totalPrincipal,
-        annualRate: l.annualRate,
+        annualRate: Math.max(0, l.annualRate),
         monthlyPayment: l.monthlyPayment,
         type: l.type,
         repaymentMethod: l.repaymentMethod || "equal_installment",
@@ -95,17 +97,19 @@ export async function GET(request: Request) {
     // 现金余额：现金收入（工资/租金）减去全部还款后的余钱，会一直累积。
     // 为了降低复杂度，假定这笔钱不用于提前还款，而是按「当前负债的金额加权平均利率」
     // 计息，作为额外收入一起复利（负债还清后仍按同一利率继续计息）。
-    const totalLiabilityPrincipal = allLiabilities.reduce(
+    const totalLiabilityPrincipal = liabilityState.reduce(
       (sum, l) => sum + l.remainingPrincipal,
       0
     );
-    const cashYieldRate =
+    const cashYieldRate = Math.max(
+      0,
       totalLiabilityPrincipal > 0
-        ? allLiabilities.reduce(
+        ? liabilityState.reduce(
             (sum, l) => sum + l.remainingPrincipal * l.annualRate,
             0
           ) / totalLiabilityPrincipal
-        : 0;
+        : 0
+    );
 
     let cashBalance = 0;
 
@@ -156,7 +160,11 @@ export async function GET(request: Request) {
 
         // 本金已还清的负债不再产生支出；最后一期也不会超过「剩余本金 + 当月利息」。
         // 少了这一步，已经还完的负债会一直按原月供计入支出，导致月支出常年不变。
-        payment = Math.min(payment, l.remainingPrincipal + monthlyInterest);
+        // 再用 Math.max(0) 兜底，保证支出永不为负。
+        payment = Math.max(
+          0,
+          Math.min(payment, l.remainingPrincipal + monthlyInterest)
+        );
         principalPayment = Math.min(principalPayment, l.remainingPrincipal);
 
         return {

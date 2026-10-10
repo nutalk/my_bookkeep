@@ -138,34 +138,39 @@ export async function GET(request: Request) {
         let payment = 0;
         let principalPayment = 0;
 
-        if (l.repaymentMethod === "equal_installment") {
+        // 「固定月供」等非标准还款方式（如「生活费」）属于纯支出：
+        // 它不依赖剩余本金，余额为 0 也照常每月支出，因此不参与下面的本金封顶。
+        const isFixedExpense =
+          l.repaymentMethod !== "equal_installment" &&
+          l.repaymentMethod !== "interest_only" &&
+          l.repaymentMethod !== "lump_sum";
+
+        if (isFixedExpense) {
+          // 其他还款方式：按用户设置的月还款固定支出（可为 0）
+          payment = Math.max(0, l.monthlyPayment);
+          principalPayment = 0;
+        } else if (l.repaymentMethod === "equal_installment") {
           payment = l.monthlyPayment;
           principalPayment = Math.max(0, l.monthlyPayment - monthlyInterest);
         } else if (l.repaymentMethod === "interest_only") {
           payment = l.monthlyPayment > 0 ? l.monthlyPayment : monthlyInterest;
           principalPayment = 0;
-        } else if (l.repaymentMethod === "lump_sum") {
-          if (l.maturityMonth === i) {
-            payment = l.remainingPrincipal + monthlyInterest;
-            principalPayment = l.remainingPrincipal;
-          } else {
-            payment = 0;
-            principalPayment = 0;
-          }
-        } else {
-          // 其他还款方式：优先使用用户设置的月还款
-          payment = l.monthlyPayment > 0 ? l.monthlyPayment : 0;
-          principalPayment = Math.max(0, payment - monthlyInterest);
+        } else if (l.maturityMonth === i) {
+          // lump_sum：仅在到期月一次性还本付息
+          payment = l.remainingPrincipal + monthlyInterest;
+          principalPayment = l.remainingPrincipal;
         }
 
-        // 本金已还清的负债不再产生支出；最后一期也不会超过「剩余本金 + 当月利息」。
-        // 少了这一步，已经还完的负债会一直按原月供计入支出，导致月支出常年不变。
-        // 再用 Math.max(0) 兜底，保证支出永不为负。
-        payment = Math.max(
-          0,
-          Math.min(payment, l.remainingPrincipal + monthlyInterest)
-        );
-        principalPayment = Math.min(principalPayment, l.remainingPrincipal);
+        if (!isFixedExpense) {
+          // 本金已还清的负债不再产生支出；最后一期也不会超过「剩余本金 + 当月利息」。
+          // 少了这一步，已经还完的负债会一直按原月供计入支出，导致月支出常年不变。
+          // 再用 Math.max(0) 兜底，保证支出永不为负。
+          payment = Math.max(
+            0,
+            Math.min(payment, l.remainingPrincipal + monthlyInterest)
+          );
+          principalPayment = Math.min(principalPayment, l.remainingPrincipal);
+        }
 
         return {
           name: l.name,

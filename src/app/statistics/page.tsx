@@ -337,7 +337,7 @@ function BarChart({
   onBarClick,
   selectedIndex,
 }: {
-  data: { label: string; income: number; payment: number }[];
+  data: { label: string; income: number; payment: number; net: number }[];
   height?: number;
   onBarClick?: (index: number) => void;
   selectedIndex?: number | null;
@@ -371,6 +371,7 @@ function BarChart({
 
   const showIncome = !hiddenSeries.has(0);
   const showPayment = !hiddenSeries.has(1);
+  const showNet = !hiddenSeries.has(2);
 
   const padding = { top: 24, right: 24, bottom: 44, left: 64 };
   const w = width;
@@ -382,19 +383,19 @@ function BarChart({
     const vals: number[] = [];
     if (showIncome) vals.push(d.income);
     if (showPayment) vals.push(d.payment);
+    if (showNet) vals.push(d.net);
     return vals;
   });
   const maxVal = allVals.length > 0 ? Math.max(...allVals, 0) : 1;
-  const rawMin = Math.min(
-    ...data.map((d) => (showIncome ? d.income : 0) - (showPayment ? d.payment : 0))
-  );
-  const minVal = rawMin >= 0 ? rawMin * 0.98 : rawMin * 1.02;
+  // 基线对齐到 0，「收入 / 支出 / 净增」三根柱子才能完整可见
+  const minVal = Math.min(0, ...allVals);
   const range = maxVal - minVal || 1;
   const zeroY = padding.top + (maxVal / range) * ph;
 
   const barGap = Math.max(2, (pw / data.length) * 0.1);
   const groupWidth = pw / data.length;
-  const barsToShow = (showIncome ? 1 : 0) + (showPayment ? 1 : 0);
+  const barsToShow =
+    (showIncome ? 1 : 0) + (showPayment ? 1 : 0) + (showNet ? 1 : 0);
   const barW = barsToShow > 0 ? Math.max(3, (groupWidth - barGap * 2) / barsToShow) : 0;
 
   // Label skip
@@ -410,6 +411,7 @@ function BarChart({
         {[
           { color: "#4ade80", name: "收入", si: 0 },
           { color: "#f87171", name: "支出", si: 1 },
+          { color: "#60a5fa", name: "现金流净增", si: 2 },
         ].map((s) => (
           <button
             key={s.si}
@@ -471,6 +473,7 @@ function BarChart({
           const centerX = x + groupWidth / 2;
           const incomeH = showIncome ? (d.income / range) * ph : 0;
           const paymentH = showPayment ? (d.payment / range) * ph : 0;
+          const netH = showNet ? (d.net / range) * ph : 0;
 
           let barX = centerX - (barsToShow * barW + (barsToShow - 1) * barGap) / 2;
 
@@ -522,6 +525,21 @@ function BarChart({
                   width={barW}
                   height={Math.max(1, paymentH)}
                   fill="#f87171"
+                  rx={2}
+                  opacity={hoverIdx === i ? 1 : 0.8}
+                />
+              )}
+              {showNet && (
+                <rect
+                  x={
+                    barX +
+                    (showIncome ? barW + barGap : 0) +
+                    (showPayment ? barW + barGap : 0)
+                  }
+                  y={zeroY - netH}
+                  width={barW}
+                  height={Math.max(1, netH)}
+                  fill="#60a5fa"
                   rx={2}
                   opacity={hoverIdx === i ? 1 : 0.8}
                 />
@@ -597,7 +615,26 @@ function BarChart({
                 fill="#f87171"
                 fontWeight={500}
               >
-                支出: -{formatMoney(data[hoverIdx].payment)}
+                支出: {formatMoney(data[hoverIdx].payment)}
+              </text>
+            )}
+            {showNet && (
+              <text
+                x={
+                  (toXBar(hoverIdx, data.length, padding.left, pw) + 12 > w - 160
+                    ? toXBar(hoverIdx, data.length, padding.left, pw) - 172
+                    : toXBar(hoverIdx, data.length, padding.left, pw) + 12) + 10
+                }
+                y={
+                  padding.top +
+                  38 +
+                  ((showIncome ? 1 : 0) + (showPayment ? 1 : 0)) * 20
+                }
+                fontSize={11}
+                fill="#60a5fa"
+                fontWeight={500}
+              >
+                现金流净增: {formatMoney(data[hoverIdx].net)}
               </text>
             )}
           </g>
@@ -857,7 +894,12 @@ function PredictionTab() {
     if (!prediction) return [];
     return prediction.months.map((m) => {
       const [y, mo] = m.month.split("-");
-      return { label: `${y.slice(2)}/${mo}`, income: m.assetIncome, payment: m.liabilityPayment };
+      return {
+        label: `${y.slice(2)}/${mo}`,
+        income: m.assetIncome,
+        payment: m.liabilityPayment,
+        net: m.cashFlow,
+      };
     });
   }, [prediction]);
 

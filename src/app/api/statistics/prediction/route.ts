@@ -9,14 +9,10 @@ interface PredictionMonth {
   totalAssets: number;
   totalLiabilities: number;
   netWorth: number;
-  /** 累计现金结余 */
+  /** 累计现金余额 */
   cashBalance: number;
   /** 净负债 = 负债 − 现金余额 */
   netDebt: number;
-  /** 本月用于提前偿还最高利率负债的金额（不计入支出） */
-  extraRepayment: number;
-  /** 提前还款的对象（年利率最高的负债名），没有则为 null */
-  sweepTarget: string | null;
   cashFlow: number;
   assetIncome: number;
   liabilityPayment: number;
@@ -96,9 +92,21 @@ export async function GET(request: Request) {
       };
     });
 
-    // 累计现金结余：现金收入（工资/租金）减去全部还款后的余钱。
-    // 这里假设现金不闲置：每月结余全部用于提前偿还利率最高的负债（雪崩法），
-    // 所以正常情况下现金结余会被打平到 0，直到负债全部还清后重新开始累积。
+    // 现金余额：现金收入（工资/租金）减去全部还款后的余钱，会一直累积。
+    // 为了降低复杂度，假定这笔钱不用于提前还款，而是按「当前负债的金额加权平均利率」
+    // 计息，作为额外收入一起复利（负债还清后仍按同一利率继续计息）。
+    const totalLiabilityPrincipal = allLiabilities.reduce(
+      (sum, l) => sum + l.remainingPrincipal,
+      0
+    );
+    const cashYieldRate =
+      totalLiabilityPrincipal > 0
+        ? allLiabilities.reduce(
+            (sum, l) => sum + l.remainingPrincipal * l.annualRate,
+            0
+          ) / totalLiabilityPrincipal
+        : 0;
+
     let cashBalance = 0;
 
     for (let i = 0; i < months; i++) {
@@ -172,32 +180,12 @@ export async function GET(request: Request) {
         0
       );
 
-      // 现金雪崩：本月可用现金（上月结余 + 本月现金收入）扣掉计划还款后，
-      // 结余全部用于提前偿还年利率最高的负债。
-      // 注意：这笔提前还款是「现金 → 减少负债」的资产转换，不算支出，
-      // 因此下面的当月支出只统计各负债的计划还款，现金流才是真实的收支健康度。
-      const afterScheduled = cashBalance + cashIncome - scheduledPayment;
-      let sweepIndex = -1;
-      let sweepAmount = 0;
-      if (afterScheduled > 0) {
-        for (let j = 0; j < liabilityState.length; j++) {
-          const repayable =
-            liabilityState[j].remainingPrincipal - liabilityDetails[j].principal;
-          if (repayable <= 0) continue;
-          if (
-            sweepIndex === -1 ||
-            liabilityState[j].annualRate > liabilityState[sweepIndex].annualRate
-          ) {
-            sweepIndex = j;
-          }
-        }
-        if (sweepIndex >= 0) {
-          const repayable =
-            liabilityState[sweepIndex].remainingPrincipal -
-            liabilityDetails[sweepIndex].principal;
-          sweepAmount = Math.min(afterScheduled, repayable);
-        }
-      }
+      // 现金余额按月计息，利率为当前负债的金额加权平均利率
+      const cashInterest = (cashBalance * cashYieldRate) / 100 / 12;
+      const assetDetailsWithCash = [
+        ...assetDetails,
+        { name: "现金余额", value: cashBalance, income: cashInterest },
+      ];
 
       const totalAssets =
         assetState.reduce((sum, a) => sum + a.value, 0) + cashBalance;
@@ -205,7 +193,7 @@ export async function GET(request: Request) {
         (sum, l) => sum + l.remainingPrincipal,
         0
       );
-      const assetIncome = assetDetails.reduce(
+      const assetIncome = assetDetailsWithCash.reduce(
         (sum, a) => sum + a.income,
         0
       );
@@ -221,12 +209,7 @@ export async function GET(request: Request) {
         cashFlow: assetIncome - liabilityPayment,
         assetIncome,
         liabilityPayment,
-        extraRepayment: sweepAmount,
-        sweepTarget: sweepIndex >= 0 ? liabilityState[sweepIndex].name : null,
-        assetDetails: [
-          ...assetDetails,
-          { name: "现金结余", value: cashBalance, income: 0 },
-        ],
+        assetDetails: assetDetailsWithCash,
         liabilityDetails,
       });
 
@@ -239,17 +222,18 @@ export async function GET(request: Request) {
         }
       }
 
-      // 下月现金 = 本月可用现金 − 计划还款 − 提前还款
-      cashBalance = afterScheduled - sweepAmount;
+      // 下月现金 = 本月现金 + 本月利息 + 现金收入 − 计划还款
+      cashBalance += cashInterest + cashIncome - scheduledPayment;
 
-      // 下月负债 = 本月剩余本金 −（计划还本 + 雪崩提前还本）
+      // 下月负债 = 本月剩余本金 − 计划还本
       for (let j = 0; j < liabilityState.length; j++) {
         const l = liabilityState[j];
-        const principalPaid =
-          liabilityDetails[j].principal + (j === sweepIndex ? sweepAmount : 0);
         liabilityState[j] = {
           ...l,
-          remainingPrincipal: Math.max(0, l.remainingPrincipal - principalPaid),
+          remainingPrincipal: Math.max(
+            0,
+            l.remainingPrincipal - liabilityDetails[j].principal
+          ),
         };
       }
     }
@@ -274,6 +258,8 @@ export async function GET(request: Request) {
           (sum, p) => sum + p.liabilityPayment,
           0
         ),
+        /** 现金计息利率 = 当前负债的金额加权平均利率（%） */
+        cashYieldRate,
       },
     });
   } catch (e) {

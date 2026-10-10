@@ -146,6 +146,9 @@ export async function GET(request: Request) {
           principalPayment = Math.max(0, payment - monthlyInterest);
         }
 
+        // 本金已还清的负债不再产生支出；最后一期也不会超过「剩余本金 + 当月利息」。
+        // 少了这一步，已经还完的负债会一直按原月供计入支出，导致月支出常年不变。
+        payment = Math.min(payment, l.remainingPrincipal + monthlyInterest);
         principalPayment = Math.min(principalPayment, l.remainingPrincipal);
 
         return {

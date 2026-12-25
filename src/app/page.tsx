@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import { formatMoney } from "@/lib/utils";
 import { PieChart } from "@/components/PieChart";
@@ -38,25 +38,43 @@ const BAR_COLORS = [
 ];
 
 function calcLiabilityMonthly(l: Liability) {
-  // 如果用户手动设置了月还款，优先使用用户设置的值
-  if (l.monthlyPayment > 0) {
-    const monthlyRate = l.annualRate / 100 / 12;
-    // 按剩余本金估算当月利息
-    const interest = l.remainingPrincipal * monthlyRate;
-    return {
-      total: l.monthlyPayment,
-      interest: Math.min(interest, l.monthlyPayment),
-      principal: Math.max(0, l.monthlyPayment - interest),
-    };
-  }
-  // 没有月还款时，按还款方式估算
+  // 负数流水/手工调整可能让余额或利率为负，一律按非负处理
+  const remaining = Math.max(0, l.remainingPrincipal);
+  const monthlyRate = Math.max(0, l.annualRate) / 100 / 12;
+  const interest = remaining * monthlyRate;
   const method = l.repaymentMethod || "equal_installment";
-  const monthlyRate = l.annualRate / 100 / 12;
-  if (method === "interest_only") {
-    const interest = l.remainingPrincipal * monthlyRate;
-    return { total: interest, interest, principal: 0 };
+
+  // 「固定月供」等非标准还款方式（如「生活费」）是纯支出，
+  // 不依赖剩余本金，余额为 0 也照常每月支出
+  const isFixedExpense =
+    method !== "equal_installment" &&
+    method !== "interest_only" &&
+    method !== "lump_sum";
+  if (isFixedExpense) {
+    return { total: Math.max(0, l.monthlyPayment), interest: 0, principal: 0 };
   }
-  return { total: 0, interest: 0, principal: 0 };
+
+  // 本金已还清的负债不再产生支出；与预测页口径保持一致
+  if (remaining <= 0) return { total: 0, interest: 0, principal: 0 };
+
+  let payment = 0;
+  if (method === "equal_installment") {
+    payment = Math.max(0, l.monthlyPayment);
+  } else if (method === "interest_only") {
+    payment = l.monthlyPayment > 0 ? l.monthlyPayment : interest;
+  } else {
+    // lump_sum：一次性到期还本付息不在「下月支出」里做月度预估
+    return { total: 0, interest: 0, principal: 0 };
+  }
+
+  // 最后一期不会超过「剩余本金 + 当月利息」，且支出永不为负
+  payment = Math.max(0, Math.min(payment, remaining + interest));
+  const interestPart = Math.min(interest, payment);
+  return {
+    total: payment,
+    interest: interestPart,
+    principal: Math.max(0, payment - interestPart),
+  };
 }
 
 export default function Home() {
@@ -64,19 +82,40 @@ export default function Home() {
   const [liabilities, setLiabilities] = useState<Liability[]>([]);
   const [user, setUser] = useState<{ nickname: string | null; phone: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const refreshing = useRef(false);
 
-  useEffect(() => {
-    Promise.all([
-      fetch("/api/auth/me").then((r) => r.json()),
-      fetch("/api/assets").then((r) => r.json()),
-      fetch("/api/liabilities").then((r) => r.json()),
-    ]).then(([me, a, l]) => {
+  const loadData = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
+    try {
+      const [me, a, l] = await Promise.all([
+        fetch("/api/auth/me", { cache: "no-store" }).then((r) => r.json()),
+        fetch("/api/assets", { cache: "no-store" }).then((r) => r.json()),
+        fetch("/api/liabilities", { cache: "no-store" }).then((r) => r.json()),
+      ]);
       if (me.user) setUser(me.user);
       setAssets(Array.isArray(a) ? a : []);
       setLiabilities(Array.isArray(l) ? l : []);
+    } catch {
+      // 自动刷新失败时保留当前数据，不清空页面
+    } finally {
+      refreshing.current = false;
       setLoading(false);
-    }).catch(() => setLoading(false));
+    }
   }, []);
+
+  useEffect(() => {
+    loadData();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") loadData();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", loadData);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", loadData);
+    };
+  }, [loadData]);
 
   const totalAssets = useMemo(() => assets.reduce((s, a) => s + a.currentValue, 0), [assets]);
   const totalLiabilities = useMemo(() => liabilities.reduce((s, l) => s + l.remainingPrincipal, 0), [liabilities]);
